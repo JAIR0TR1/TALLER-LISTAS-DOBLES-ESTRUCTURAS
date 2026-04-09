@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>🎮 GG Tracker — Historial de Partidas</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Rajdhani:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#07080f;
+  --s1:#0d0f1e;
+  --s2:#131628;
+  --s3:#1a1d35;
+  --s4:#212540;
+  --cyan:#00f5ff;
+  --green:#00ff88;
+  --red:#ff2d55;
+  --gold:#ffd700;
+  --orange:#ff6b00;
+  --text:#e8eaf6;
+  --muted:#5c6080;
+  --border:rgba(0,245,255,0.12);
+  --glow-c:rgba(0,245,255,0.3);
+  --glow-g:rgba(0,255,136,0.25);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'Rajdhani',sans-serif;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* ── SCANLINES overlay ── */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.05) 2px,rgba(0,0,0,0.05) 4px);
+}
+
+/* ── BG grid ── */
+body::after{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    linear-gradient(rgba(0,245,255,0.03) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,245,255,0.03) 1px,transparent 1px);
+  background-size:40px 40px;
+  mask-image:radial-gradient(ellipse 80% 80% at 50% 50%,black 40%,transparent 100%);
+}
+
+/* ── Ambient glows ── */
+.glow-orb{position:fixed;border-radius:50%;filter:blur(80px);pointer-events:none;z-index:0}
+.glow-orb.a{width:500px;height:500px;top:-100px;left:-100px;background:rgba(0,245,255,0.06)}
+.glow-orb.b{width:400px;height:400px;bottom:-80px;right:-80px;background:rgba(0,255,136,0.05)}
+
+/* ════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════ */
+.wrapper{
+  position:relative;z-index:1;
+  max-width:1400px;margin:0 auto;
+  padding:1.5rem;
+  display:grid;
+  grid-template-rows:auto auto 1fr;
+  gap:1.25rem;
+  min-height:100vh;
+}
+
+/* ── HEADER ── */
+header{
+  background:linear-gradient(135deg,var(--s2),var(--s1));
+  border:1px solid var(--border);
+  border-radius:16px;
+  padding:1.2rem 1.8rem;
+  display:flex;align-items:center;justify-content:space-between;
+  box-shadow:0 0 30px rgba(0,245,255,0.06);
+  animation:fadeDown .5s ease both;
+}
+.hdr-left{display:flex;align-items:center;gap:1.2rem}
+.hdr-icon{
+  width:52px;height:52px;
+  background:linear-gradient(135deg,var(--cyan),var(--green));
+  border-radius:14px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:1.6rem;
+  box-shadow:0 0 20px var(--glow-c);
+}
+.hdr-title{
+  font-family:'Orbitron',monospace;
+  font-size:1.5rem;font-weight:900;
+  background:linear-gradient(90deg,var(--cyan),var(--green));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  letter-spacing:2px;
+}
+.hdr-sub{font-size:.8rem;color:var(--muted);margin-top:2px;letter-spacing:1px}
+.dll-tag{
+  font-family:'Orbitron',monospace;font-size:.65rem;font-weight:700;
+  background:linear-gradient(135deg,var(--cyan),var(--green));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  border:1px solid rgba(0,245,255,0.3);
+  padding:.3rem .9rem;border-radius:20px;letter-spacing:1px;
+  text-transform:uppercase;
+}
+
+/* ── STATS BAR ── */
+.stats-bar{
+  display:grid;grid-template-columns:repeat(6,1fr);gap:1rem;
+  animation:fadeUp .6s ease .1s both;
+}
+.stat-card{
+  background:var(--s2);border:1px solid var(--border);border-radius:14px;
+  padding:1rem 1.2rem;
+  display:flex;flex-direction:column;gap:.3rem;
+  transition:border-color .2s,box-shadow .2s;
+  position:relative;overflow:hidden;
+}
+.stat-card::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,var(--cyan),var(--green));
+  opacity:0;transition:opacity .2s;
+}
+.stat-card:hover{border-color:rgba(0,245,255,0.3);box-shadow:0 0 20px var(--glow-c)}
+.stat-card:hover::before{opacity:1}
+.stat-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.stat-value{
+  font-family:'Orbitron',monospace;font-size:1.4rem;font-weight:700;
+  color:var(--cyan);
+}
+.stat-value.green{color:var(--green)}
+.stat-value.red{color:var(--red)}
+.stat-value.gold{color:var(--gold)}
+
+/* ── MAIN GRID ── */
+.main-grid{
+  display:grid;
+  grid-template-columns:1fr 420px;
+  gap:1.25rem;
+  align-items:start;
+}
+
+/* ════════════════════════════════════
+   VIEWER PANEL (left)
+═══════════════════════════════════ */
+.viewer-panel{
+  background:var(--s1);border:1px solid var(--border);border-radius:18px;
+  overflow:hidden;
+  animation:fadeUp .6s ease .15s both;
+}
+.viewer-header{
+  padding:1.2rem 1.8rem;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.viewer-title{
+  font-family:'Orbitron',monospace;font-size:.85rem;font-weight:700;
+  color:var(--cyan);letter-spacing:2px;text-transform:uppercase;
+}
+.nav-controls{display:flex;align-items:center;gap:.8rem}
+.nav-btn{
+  width:40px;height:40px;border-radius:10px;border:1px solid var(--border);
+  background:var(--s3);color:var(--text);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:1rem;
+  transition:all .2s;
+}
+.nav-btn:hover:not(:disabled){background:var(--s4);border-color:var(--cyan);box-shadow:0 0 10px var(--glow-c);color:var(--cyan)}
+.nav-btn:disabled{opacity:.3;cursor:not-allowed}
+.nav-counter{
+  font-family:'Orbitron',monospace;font-size:.75rem;color:var(--muted);
+  padding:0 .5rem;
+}
+
+/* ── MATCH HERO ── */
+.match-hero{padding:1.8rem}
+.match-game-row{display:flex;align-items:center;gap:1rem;margin-bottom:1.5rem}
+.match-game-icon{
+  width:64px;height:64px;border-radius:16px;
+  background:var(--s3);border:1px solid var(--border);
+  display:flex;align-items:center;justify-content:center;font-size:2rem;
+  box-shadow:0 0 20px var(--glow-c);
+}
+.match-game-info .game-name{
+  font-family:'Orbitron',monospace;font-size:1.3rem;font-weight:700;color:var(--text);
+}
+.match-game-info .game-mode{font-size:.9rem;color:var(--muted);margin-top:4px}
+.result-badge{
+  margin-left:auto;
+  font-family:'Orbitron',monospace;font-size:.75rem;font-weight:700;
+  padding:.4rem 1.2rem;border-radius:20px;letter-spacing:1px;
+}
+.result-badge.win {background:rgba(0,255,136,.15);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.result-badge.lose{background:rgba(255,45,85,.15);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.result-badge.other{background:rgba(255,107,0,.15);color:var(--orange);border:1px solid rgba(255,107,0,.3)}
+
+/* ── KDA grid ── */
+.kda-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:1rem;margin-bottom:1.5rem;
+}
+.kda-box{
+  background:var(--s2);border:1px solid var(--border);border-radius:12px;
+  padding:1rem;text-align:center;
+}
+.kda-box .kda-num{
+  font-family:'Orbitron',monospace;font-size:2rem;font-weight:900;
+}
+.kda-box.k .kda-num{color:var(--green)}
+.kda-box.d .kda-num{color:var(--red)}
+.kda-box.a .kda-num{color:var(--cyan)}
+.kda-box .kda-lbl{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:4px}
+
+/* ── meta row ── */
+.meta-row{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;margin-bottom:1.5rem;
+}
+.meta-item{
+  background:var(--s2);border:1px solid var(--border);border-radius:10px;
+  padding:.8rem;
+}
+.meta-item .meta-lbl{font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px}
+.meta-item .meta-val{font-size:.95rem;font-weight:600;color:var(--text)}
+
+/* ── rating ── */
+.rating-row{display:flex;align-items:center;gap:.5rem}
+.rating-lbl{font-size:.8rem;color:var(--muted);margin-right:.5rem}
+.star{font-size:1.1rem;filter:grayscale(1);transition:filter .15s}
+.star.lit{filter:grayscale(0)}
+
+/* ── DLL structure viz ── */
+.dll-viz{
+  margin:1.5rem 1.8rem;
+  background:var(--s2);border:1px solid var(--border);border-radius:14px;
+  padding:1.2rem 1.5rem;
+}
+.dll-viz-title{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:1rem}
+.dll-nodes{display:flex;align-items:center;gap:.4rem;overflow-x:auto;padding-bottom:.5rem}
+.dll-nodes::-webkit-scrollbar{height:4px}
+.dll-nodes::-webkit-scrollbar-track{background:var(--s3)}
+.dll-nodes::-webkit-scrollbar-thumb{background:var(--cyan);border-radius:2px}
+.dll-node{
+  flex-shrink:0;
+  display:flex;flex-direction:column;align-items:center;gap:.3rem;
+}
+.dll-node-box{
+  width:52px;height:52px;border-radius:10px;
+  background:var(--s3);border:2px solid var(--border);
+  display:flex;align-items:center;justify-content:center;
+  font-size:1rem;
+  transition:all .2s;cursor:pointer;
+  position:relative;
+}
+.dll-node-box:hover{border-color:var(--cyan);box-shadow:0 0 10px var(--glow-c)}
+.dll-node-box.active{
+  border-color:var(--cyan);
+  background:rgba(0,245,255,.12);
+  box-shadow:0 0 16px var(--glow-c);
+}
+.dll-node-lbl{font-size:.55rem;color:var(--muted);font-family:'Orbitron',monospace}
+.dll-arrow{color:var(--cyan);font-size:.8rem;opacity:.5;flex-shrink:0;margin-top:-16px}
+.dll-arrow-back{color:var(--green);font-size:.8rem;opacity:.5;flex-shrink:0;margin-top:10px}
+.dll-arrow-wrap{display:flex;flex-direction:column;align-items:center;margin-top:-4px}
+
+/* ════════════════════════════════════
+   RIGHT PANEL
+═══════════════════════════════════ */
+.right-panel{display:flex;flex-direction:column;gap:1.25rem;animation:fadeUp .6s ease .2s both}
+
+/* ── search bar ── */
+.search-wrap{
+  background:var(--s2);border:1px solid var(--border);border-radius:14px;
+  padding:1rem 1.2rem;
+  display:flex;gap:.8rem;align-items:center;
+}
+.search-input{
+  flex:1;background:var(--s3);border:1px solid var(--border);border-radius:10px;
+  padding:.7rem 1rem;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:.95rem;
+  outline:none;transition:border-color .2s;
+}
+.search-input::placeholder{color:var(--muted)}
+.search-input:focus{border-color:var(--cyan);box-shadow:0 0 8px var(--glow-c)}
+.btn{
+  padding:.7rem 1.2rem;border-radius:10px;border:none;cursor:pointer;
+  font-family:'Orbitron',monospace;font-size:.7rem;font-weight:700;letter-spacing:1px;
+  transition:all .2s;text-transform:uppercase;
+}
+.btn-cyan{background:linear-gradient(135deg,var(--cyan),#0096ff);color:#000}
+.btn-cyan:hover{box-shadow:0 0 16px var(--glow-c);transform:translateY(-1px)}
+.btn-green{background:linear-gradient(135deg,var(--green),#00bcd4);color:#000}
+.btn-green:hover{box-shadow:0 0 16px var(--glow-g);transform:translateY(-1px)}
+.btn-red{background:rgba(255,45,85,.15);color:var(--red);border:1px solid rgba(255,45,85,.3)}
+.btn-red:hover{background:rgba(255,45,85,.25)}
+.btn-sm{padding:.4rem .8rem;font-size:.6rem}
+.btn-ghost{background:var(--s3);color:var(--muted);border:1px solid var(--border)}
+.btn-ghost:hover{color:var(--text);border-color:var(--cyan)}
+
+/* ── add form ── */
+.add-form{
+  background:var(--s1);border:1px solid var(--border);border-radius:16px;
+  overflow:hidden;
+}
+.add-form-header{
+  padding:1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.add-form-title{font-family:'Orbitron',monospace;font-size:.8rem;color:var(--cyan);letter-spacing:1px}
+.form-toggle{
+  background:none;border:none;cursor:pointer;color:var(--muted);font-size:1.1rem;
+  transition:color .2s;
+}
+.form-toggle:hover{color:var(--cyan)}
+.form-body{padding:1.2rem 1.5rem;display:flex;flex-direction:column;gap:.8rem}
+.form-body.hidden{display:none}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.form-group{display:flex;flex-direction:column;gap:.35rem}
+.form-label{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.form-input,.form-select{
+  background:var(--s3);border:1px solid var(--border);border-radius:8px;
+  padding:.6rem .9rem;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:.9rem;
+  outline:none;transition:border-color .2s;
+}
+.form-input:focus,.form-select:focus{border-color:var(--cyan)}
+.form-select option{background:var(--s3)}
+.form-actions{display:flex;gap:.7rem;margin-top:.3rem}
+.insert-pos{
+  display:flex;align-items:center;gap:.5rem;
+  background:var(--s3);border:1px solid var(--border);border-radius:8px;padding:.5rem .8rem;
+}
+.insert-pos label{font-size:.7rem;color:var(--muted)}
+.insert-pos input{
+  width:50px;background:none;border:none;color:var(--cyan);
+  font-family:'Orbitron',monospace;font-size:.9rem;text-align:center;outline:none;
+}
+
+/* ── history list ── */
+.history-panel{
+  background:var(--s1);border:1px solid var(--border);border-radius:16px;
+  flex:1;overflow:hidden;
+}
+.history-header{
+  padding:1rem 1.5rem;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.history-title{font-family:'Orbitron',monospace;font-size:.8rem;color:var(--green);letter-spacing:1px}
+.history-list{max-height:400px;overflow-y:auto;padding:.8rem}
+.history-list::-webkit-scrollbar{width:4px}
+.history-list::-webkit-scrollbar-track{background:var(--s2)}
+.history-list::-webkit-scrollbar-thumb{background:var(--cyan);border-radius:2px}
+
+.match-row{
+  display:flex;align-items:center;gap:.8rem;
+  padding:.75rem .8rem;border-radius:10px;
+  background:var(--s2);border:1px solid transparent;
+  margin-bottom:.5rem;
+  cursor:pointer;transition:all .2s;
+  position:relative;overflow:hidden;
+}
+.match-row::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:var(--border);transition:background .2s;
+}
+.match-row:hover{border-color:var(--border);box-shadow:0 0 10px rgba(0,245,255,.05)}
+.match-row.active{border-color:rgba(0,245,255,.25);background:rgba(0,245,255,.06)}
+.match-row.active::before{background:var(--cyan)}
+.match-row-icon{font-size:1.3rem;flex-shrink:0}
+.match-row-info{flex:1;min-width:0}
+.match-row-game{font-size:.9rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.match-row-meta{font-size:.72rem;color:var(--muted);margin-top:2px}
+.match-row-result{
+  font-size:.7rem;font-family:'Orbitron',monospace;font-weight:700;
+  padding:.25rem .7rem;border-radius:8px;flex-shrink:0;
+}
+.match-row-result.win {background:rgba(0,255,136,.15);color:var(--green)}
+.match-row-result.lose{background:rgba(255,45,85,.15);color:var(--red)}
+.match-row-result.other{background:rgba(255,107,0,.15);color:var(--orange)}
+.match-row-del{
+  background:none;border:none;cursor:pointer;color:var(--muted);font-size:.85rem;
+  padding:.25rem;border-radius:6px;flex-shrink:0;transition:color .2s,background .2s;
+}
+.match-row-del:hover{color:var(--red);background:rgba(255,45,85,.1)}
+
+/* ── TOAST ── */
+.toast{
+  position:fixed;bottom:2rem;right:2rem;z-index:10000;
+  background:var(--s3);border:1px solid var(--cyan);border-radius:12px;
+  padding:.9rem 1.4rem;font-family:'Orbitron',monospace;font-size:.72rem;
+  color:var(--cyan);letter-spacing:1px;
+  box-shadow:0 0 20px var(--glow-c);
+  transform:translateY(100px);opacity:0;
+  transition:all .35s cubic-bezier(.34,1.56,.64,1);
+  max-width:320px;
+}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.error{border-color:var(--red);color:var(--red);box-shadow:0 0 20px rgba(255,45,85,.3)}
+
+/* ── ANIMATIONS ── */
+@keyframes fadeDown{from{opacity:0;transform:translateY(-16px)}to{opacity:1;transform:none}}
+@keyframes fadeUp  {from{opacity:0;transform:translateY(16px)} to{opacity:1;transform:none}}
+@keyframes pulse   {0%,100%{box-shadow:0 0 16px var(--glow-c)}50%{box-shadow:0 0 30px var(--glow-c)}}
+
+.match-hero{animation:fadeUp .3s ease both}
+
+/* ── responsive ── */
+@media(max-width:1100px){
+  .app-container,.main-grid{grid-template-columns:1fr}
+  .stats-bar{grid-template-columns:repeat(3,1fr)}
+}
+@media(max-width:600px){
+  .stats-bar{grid-template-columns:repeat(2,1fr)}
+  .kda-grid,.meta-row{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+
+<div class="glow-orb a"></div>
+<div class="glow-orb b"></div>
+
+<div class="wrapper">
+
+  <!-- ══ HEADER ══ -->
+  <header>
+    <div class="hdr-left">
+      <div class="hdr-icon">🎮</div>
+      <div>
+        <div class="hdr-title">GG TRACKER</div>
+        <div class="hdr-sub">Sistema de Historial de Partidas · Lista Doblemente Enlazada</div>
+      </div>
+    </div>
+    <div class="dll-tag">Lista Doble · Python OOP</div>
+  </header>
+
+  <!-- ══ STATS BAR ══ -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card"><div class="stat-label">Total Partidas</div><div class="stat-value" id="sTot">—</div></div>
+    <div class="stat-card"><div class="stat-label">Victorias</div><div class="stat-value green" id="sWin">—</div></div>
+    <div class="stat-card"><div class="stat-label">Derrotas</div><div class="stat-value red" id="sLos">—</div></div>
+    <div class="stat-card"><div class="stat-label">% Victorias</div><div class="stat-value gold" id="sRate">—</div></div>
+    <div class="stat-card"><div class="stat-label">Total Kills</div><div class="stat-value" id="sKills">—</div></div>
+    <div class="stat-card"><div class="stat-label">KD Ratio</div><div class="stat-value green" id="sKD">—</div></div>
+  </div>
+
+  <!-- ══ MAIN GRID ══ -->
+  <div class="main-grid">
+
+    <!-- ─── LEFT: VIEWER ─── -->
+    <div class="viewer-panel">
+      <div class="viewer-header">
+        <div class="viewer-title">⬡ Partida Actual</div>
+        <div class="nav-controls">
+          <button class="nav-btn" id="btnPrev" title="Puntero anterior" onclick="navigate('prev')">◀</button>
+          <span class="nav-counter" id="navCounter">0 / 0</span>
+          <button class="nav-btn" id="btnNext" title="Puntero siguiente" onclick="navigate('next')">▶</button>
+        </div>
+      </div>
+
+      <!-- Match detail card -->
+      <div class="match-hero" id="matchHero">
+        <div class="match-game-row">
+          <div class="match-game-icon" id="mIcon">🎮</div>
+          <div class="match-game-info">
+            <div class="game-name" id="mGame">—</div>
+            <div class="game-mode" id="mMode">—</div>
+          </div>
+          <div class="result-badge" id="mResult">—</div>
+        </div>
+
+        <div class="kda-grid">
+          <div class="kda-box k"><div class="kda-num" id="mKills">0</div><div class="kda-lbl">Kills</div></div>
+          <div class="kda-box d"><div class="kda-num" id="mDeaths">0</div><div class="kda-lbl">Muertes</div></div>
+          <div class="kda-box a"><div class="kda-num" id="mAssists">0</div><div class="kda-lbl">Asistencias</div></div>
+        </div>
+
+        <div class="meta-row">
+          <div class="meta-item"><div class="meta-lbl">Puntuación</div><div class="meta-val" id="mScore">—</div></div>
+          <div class="meta-item"><div class="meta-lbl">Mapa</div><div class="meta-val" id="mMap">—</div></div>
+          <div class="meta-item"><div class="meta-lbl">Duración</div><div class="meta-val" id="mDuration">—</div></div>
+          <div class="meta-item"><div class="meta-lbl">Fecha</div><div class="meta-val" id="mDate">—</div></div>
+        </div>
+
+        <div class="rating-row">
+          <span class="rating-lbl">Valoración:</span>
+          <span class="star" id="s1">★</span>
+          <span class="star" id="s2">★</span>
+          <span class="star" id="s3">★</span>
+          <span class="star" id="s4">★</span>
+          <span class="star" id="s5">★</span>
+        </div>
+      </div>
+
+      <!-- DLL visualizer -->
+      <div class="dll-viz">
+        <div class="dll-viz-title">⟳ Estructura · Lista Doblemente Enlazada</div>
+        <div class="dll-nodes" id="dllNodes"><!-- rendered by JS --></div>
+      </div>
+    </div>
+
+    <!-- ─── RIGHT PANEL ─── -->
+    <div class="right-panel">
+
+      <!-- Search -->
+      <div class="search-wrap">
+        <input class="search-input" id="searchInput" placeholder="🔍 Buscar por nombre del juego..." onkeydown="if(event.key==='Enter')searchMatch()"/>
+        <button class="btn btn-cyan" onclick="searchMatch()">Buscar</button>
+      </div>
+
+      <!-- Add match form -->
+      <div class="add-form">
+        <div class="add-form-header">
+          <div class="add-form-title">➕ Registrar Partida</div>
+          <button class="form-toggle" onclick="toggleForm()" id="formToggle">▼</button>
+        </div>
+        <div class="form-body" id="formBody">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Juego</label>
+              <input class="form-input" id="fGame" placeholder="Counter-Strike 2"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Modo</label>
+              <input class="form-input" id="fMode" placeholder="Competitivo"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Resultado</label>
+              <select class="form-select" id="fResult">
+                <option>Victoria</option>
+                <option>Derrota</option>
+                <option>Empate</option>
+                <option>Top 3</option>
+                <option>Victoria Regia</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Puntuación</label>
+              <input class="form-input" id="fScore" placeholder="16 - 10"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Kills</label>
+              <input class="form-input" id="fKills" type="number" placeholder="0" min="0"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Muertes</label>
+              <input class="form-input" id="fDeaths" type="number" placeholder="0" min="0"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Asistencias</label>
+              <input class="form-input" id="fAssists" type="number" placeholder="0" min="0"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Duración</label>
+              <input class="form-input" id="fDuration" placeholder="30 min"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Mapa</label>
+              <input class="form-input" id="fMap" placeholder="Dust II"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Fecha</label>
+              <input class="form-input" id="fDate" type="date"/>
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Ícono</label>
+              <input class="form-input" id="fIcon" placeholder="🎯"/>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Valoración (1-5)</label>
+              <input class="form-input" id="fRating" type="number" min="1" max="5" placeholder="3"/>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn btn-green" onclick="addMatch('end')" style="flex:1">+ Al Final</button>
+            <button class="btn btn-ghost" onclick="addMatch('start')" style="flex:1">+ Al Inicio</button>
+          </div>
+          <div class="form-actions">
+            <div class="insert-pos">
+              <label>Pos:</label>
+              <input type="number" id="insertIdx" value="0" min="0"/>
+            </div>
+            <button class="btn btn-cyan" onclick="addMatch('insert')" style="flex:1">Insertar en posición</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- History list -->
+      <div class="history-panel">
+        <div class="history-header">
+          <div class="history-title">◈ Historial de Nodos</div>
+          <span style="font-size:.7rem;color:var(--muted)" id="totalBadge">0 partidas</span>
+        </div>
+        <div class="history-list" id="historyList"><!-- rendered by JS --></div>
+      </div>
+
+    </div>
+  </div><!-- /main-grid -->
+
+</div><!-- /wrapper -->
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let state = { matches:[], current:null, current_index:0, total:0, has_prev:false, has_next:false, stats:{} };
+
+// ═══════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════
+async function boot(){
+  // set today's date default
+  document.getElementById('fDate').value = new Date().toISOString().slice(0,10);
+  const res = await fetch('/api/state');
+  state = await res.json();
+  render();
+}
+
+// ═══════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════
+function render(){
+  renderStats();
+  renderCurrentMatch();
+  renderDLL();
+  renderHistory();
+}
+
+function renderStats(){
+  const s = state.stats || {};
+  document.getElementById('sTot').textContent   = s.total    ?? '—';
+  document.getElementById('sWin').textContent   = s.wins     ?? '—';
+  document.getElementById('sLos').textContent   = s.losses   ?? '—';
+  document.getElementById('sRate').textContent  = s.win_rate != null ? s.win_rate + '%' : '—';
+  document.getElementById('sKills').textContent = s.total_kills ?? '—';
+  document.getElementById('sKD').textContent    = s.kd_ratio  ?? '—';
+}
+
+function renderCurrentMatch(){
+  const m = state.current;
+  const idx = state.current_index;
+  const tot = state.total;
+
+  document.getElementById('navCounter').textContent = tot ? `${idx+1} / ${tot}` : '0 / 0';
+  document.getElementById('btnPrev').disabled = !state.has_prev;
+  document.getElementById('btnNext').disabled = !state.has_next;
+
+  if(!m) return;
+
+  document.getElementById('mIcon').textContent   = m.icon     || '🎮';
+  document.getElementById('mGame').textContent   = m.game     || '—';
+  document.getElementById('mMode').textContent   = m.mode     || '—';
+  document.getElementById('mKills').textContent  = m.kills    ?? 0;
+  document.getElementById('mDeaths').textContent = m.deaths   ?? 0;
+  document.getElementById('mAssists').textContent= m.assists  ?? 0;
+  document.getElementById('mScore').textContent  = m.score    || '—';
+  document.getElementById('mMap').textContent    = m.map      || '—';
+  document.getElementById('mDuration').textContent = m.duration || '—';
+  document.getElementById('mDate').textContent   = m.date     || '—';
+
+  // Result badge
+  const rb = document.getElementById('mResult');
+  rb.textContent = m.result || '—';
+  rb.className = 'result-badge ' + resultClass(m.result);
+
+  // Stars
+  const r = m.rating || 0;
+  for(let i=1;i<=5;i++){
+    document.getElementById('s'+i).classList.toggle('lit', i<=r);
+  }
+
+  // Animate hero
+  const hero = document.getElementById('matchHero');
+  hero.style.animation = 'none';
+  hero.offsetHeight;
+  hero.style.animation = 'fadeUp .3s ease both';
+}
+
+function resultClass(result){
+  if(!result) return 'other';
+  if(result.includes('Victoria')) return 'win';
+  if(result === 'Derrota') return 'lose';
+  return 'other';
+}
+
+function renderDLL(){
+  const container = document.getElementById('dllNodes');
+  const matches = state.matches;
+  const ci = state.current_index;
+  if(!matches.length){ container.innerHTML = '<span style="color:var(--muted);font-size:.75rem">Sin nodos</span>'; return; }
+
+  let html = '';
+  // NULL head
+  html += `<div class="dll-node"><div style="font-size:.6rem;color:var(--muted);font-family:Orbitron,monospace;padding:.3rem .5rem;border:1px solid var(--border);border-radius:6px">NULL</div><div class="dll-node-lbl">cabeza</div></div>`;
+  html += `<div class="dll-arrow-wrap"><div class="dll-arrow">→</div><div class="dll-arrow-back">←</div></div>`;
+
+  matches.forEach((m, i) => {
+    const isActive = i === ci;
+    html += `<div class="dll-node">
+      <div class="dll-node-box ${isActive?'active':''}" onclick="jumpTo(${i})" title="${m.game}">
+        ${m.icon || '🎮'}
+      </div>
+      <div class="dll-node-lbl">${i}</div>
+    </div>`;
+    if(i < matches.length - 1){
+      html += `<div class="dll-arrow-wrap"><div class="dll-arrow">→</div><div class="dll-arrow-back">←</div></div>`;
+    }
+  });
+
+  // NULL tail
+  html += `<div class="dll-arrow-wrap"><div class="dll-arrow">→</div><div class="dll-arrow-back">←</div></div>`;
+  html += `<div class="dll-node"><div style="font-size:.6rem;color:var(--muted);font-family:Orbitron,monospace;padding:.3rem .5rem;border:1px solid var(--border);border-radius:6px">NULL</div><div class="dll-node-lbl">cola</div></div>`;
+
+  container.innerHTML = html;
+
+  // Scroll active into view
+  setTimeout(()=>{
+    const active = container.querySelector('.active');
+    if(active) active.scrollIntoView({behavior:'smooth',block:'nearest',inline:'center'});
+  }, 50);
+}
+
+function renderHistory(){
+  const list = document.getElementById('historyList');
+  const matches = state.matches;
+  document.getElementById('totalBadge').textContent = matches.length + ' partidas';
+
+  if(!matches.length){
+    list.innerHTML = '<div style="text-align:center;padding:2rem;color:var(--muted);font-size:.85rem">Sin partidas registradas</div>';
+    return;
+  }
+
+  list.innerHTML = matches.map((m, i) => `
+    <div class="match-row ${i===state.current_index?'active':''}" onclick="jumpTo(${i})">
+      <div class="match-row-icon">${m.icon||'🎮'}</div>
+      <div class="match-row-info">
+        <div class="match-row-game">${m.game}</div>
+        <div class="match-row-meta">${m.mode} · ${m.map} · ${m.date}</div>
+      </div>
+      <div class="match-row-result ${resultClass(m.result)}">${m.result}</div>
+      <button class="match-row-del" onclick="event.stopPropagation();deleteMatch(${i})" title="Eliminar">✕</button>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════
+//  ACTIONS
+// ═══════════════════════════════════════════
+
+async function navigate(dir){
+  const res  = await fetch(`/api/${dir}`, {method:'POST'});
+  const data = await res.json();
+  if(data.success){
+    state.current       = data.current;
+    state.current_index = data.current_index;
+    state.has_prev      = data.has_prev;
+    state.has_next      = data.has_next;
+    renderCurrentMatch();
+    renderDLL();
+    renderHistory();
+    toast(dir === 'next' ? '▶ Siguiente partida' : '◀ Partida anterior');
+  } else {
+    toast(data.error, true);
+  }
+}
+
+async function jumpTo(index){
+  const res  = await fetch('/api/view', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({index})});
+  const data = await res.json();
+  if(data.success){
+    state.current       = data.current;
+    state.current_index = data.current_index;
+    state.has_prev      = data.has_prev;
+    state.has_next      = data.has_next;
+    renderCurrentMatch();
+    renderDLL();
+    renderHistory();
+  }
+}
+
+function getFormData(){
+  return {
+    game:     document.getElementById('fGame').value    || 'Unknown',
+    mode:     document.getElementById('fMode').value    || 'Normal',
+    result:   document.getElementById('fResult').value,
+    score:    document.getElementById('fScore').value   || '—',
+    kills:    document.getElementById('fKills').value   || 0,
+    deaths:   document.getElementById('fDeaths').value  || 0,
+    assists:  document.getElementById('fAssists').value || 0,
+    duration: document.getElementById('fDuration').value|| '0 min',
+    map:      document.getElementById('fMap').value     || 'Unknown',
+    date:     document.getElementById('fDate').value    || new Date().toISOString().slice(0,10),
+    icon:     document.getElementById('fIcon').value    || '🎮',
+    rating:   document.getElementById('fRating').value  || 3,
+  };
+}
+
+async function addMatch(mode){
+  const body = getFormData();
+  let url = '/api/match/add';
+  if(mode === 'start')  url = '/api/match/prepend';
+  if(mode === 'insert'){
+    url = '/api/match/insert';
+    body.index = parseInt(document.getElementById('insertIdx').value) || 0;
+  }
+  const res  = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json();
+  if(data.success){
+    state = data.state;
+    render();
+    const labels = {end:'✅ Partida agregada al final', start:'✅ Partida agregada al inicio', insert:'✅ Partida insertada en posición'};
+    toast(labels[mode]);
+  }
+}
+
+async function deleteMatch(index){
+  const res  = await fetch(`/api/match/${index}`, {method:'DELETE'});
+  const data = await res.json();
+  if(data.success){
+    state = data.state;
+    render();
+    toast('🗑 Partida eliminada');
+  } else {
+    toast(data.error, true);
+  }
+}
+
+async function searchMatch(){
+  const q = document.getElementById('searchInput').value.trim();
+  if(!q){ toast('Escribe un nombre de juego', true); return; }
+  const res  = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  if(data.success){
+    state = data.state;
+    render();
+    toast(`🔍 Encontrado: ${data.match.game} (posición ${data.index})`);
+  } else {
+    toast('No encontrado: ' + q, true);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════
+function toggleForm(){
+  const body = document.getElementById('formBody');
+  const btn  = document.getElementById('formToggle');
+  const hidden = body.classList.toggle('hidden');
+  btn.textContent = hidden ? '▶' : '▼';
+}
+
+let toastTimer;
+function toast(msg, isError=false){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show' + (isError?' error':'');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ el.className = 'toast'; }, 2800);
+}
+
+// ═══════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════
+boot();
+</script>
+</body>
+</html>
